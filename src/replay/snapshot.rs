@@ -134,6 +134,7 @@ pub struct LoadStats {
     pub native_programs_skipped: usize,
     pub builtin_programs_skipped: usize,
     pub sysvars_skipped: usize,
+    pub sysvars_loaded: usize,
     pub bpf_v2_programs_loaded: usize,
     pub upgradeable_programs_loaded: usize,
     pub upgradeable_programs_missing_data: usize,
@@ -254,6 +255,12 @@ pub fn load_pre_state<P: AsRef<Path>>(svm: &mut LiteSVM, replay_path: P) -> Resu
     load_pre_into_svm(svm, &snapshot)
 }
 
+/// Sysvars loaded from the snapshot, as LiteSVM's defaults differ from mainnet.
+fn is_snapshot_sysvar(pubkey: &Pubkey) -> bool {
+    *pubkey == solana_sdk_ids::sysvar::stake_history::id()
+        || *pubkey == solana_sdk_ids::sysvar::recent_blockhashes::id()
+}
+
 /// Same as [`load_pre_state`] but takes an in-memory [`ReplaySnapshot`].
 pub fn load_pre_into_svm(svm: &mut LiteSVM, snapshot: &ReplaySnapshot) -> Result<LoadStats> {
     let mut stats = LoadStats {
@@ -318,9 +325,15 @@ pub fn load_pre_into_svm(svm: &mut LiteSVM, snapshot: &ReplaySnapshot) -> Result
             continue;
         }
 
-        // Sysvars: LiteSVM manages them internally; `set_account` would fail (e.g. `InvalidSysvarData(Rent)`).
+        // Sysvars: LiteSVM manages them internally, except `is_snapshot_sysvar` ones.
         if account.owner == sysvar_owner_id {
-            stats.sysvars_skipped += 1;
+            if is_snapshot_sysvar(&pubkey) && !account.data.is_empty() {
+                svm.set_account(pubkey, account)
+                    .map_err(|e| anyhow!("set_account failed for sysvar {pubkey}: {e:?}"))?;
+                stats.sysvars_loaded += 1;
+            } else {
+                stats.sysvars_skipped += 1;
+            }
             continue;
         }
 
