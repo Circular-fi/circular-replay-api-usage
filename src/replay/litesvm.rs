@@ -26,7 +26,13 @@ use solana_sdk::{
 };
 use std::str::FromStr;
 
-const EXTRA_MAINNET_FEATURES: &[Pubkey] = &[];
+/// Active on mainnet but missing from LiteSVM's mainnet feature set.
+const EXTRA_MAINNET_FEATURES: &[Pubkey] = &[
+    agave_feature_set::virtual_address_space_adjustments::ID,
+    agave_feature_set::account_data_direct_mapping::ID,
+    agave_feature_set::direct_account_pointers_in_program_input::ID,
+    agave_feature_set::enable_sha512_syscall::ID,
+];
 
 fn replay_feature_set() -> agave_feature_set::FeatureSet {
     let mut feature_set = LiteSVM::mainnet_feature_set();
